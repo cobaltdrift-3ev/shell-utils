@@ -28,9 +28,18 @@ command -v openssl >/dev/null || { echo "openssl not found" >&2; exit 2; }
 
 warn=0
 for target in "${HOSTS[@]}"; do
-    host="${target%%:*}"
-    port="${target##*:}"
-    [[ "$port" == "$target" ]] && port=443
+    # Accept host, host:port and [ipv6]:port. A bare IPv6 address (no port) is
+    # ambiguous with host:port, so require brackets when a port is given.
+    if [[ "$target" =~ ^\[(.+)\]:([0-9]+)$ ]]; then
+        host="${BASH_REMATCH[1]}"
+        port="${BASH_REMATCH[2]}"
+    elif [[ "$target" == *:* && "${target##*:}" =~ ^[0-9]+$ && "${target%:*}" != *:* ]]; then
+        host="${target%:*}"
+        port="${target##*:}"
+    else
+        host="$target"
+        port=443
+    fi
 
     end_date="$(echo | timeout 10 openssl s_client -servername "$host" -connect "$host:$port" 2>/dev/null \
         | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2 || true)"
